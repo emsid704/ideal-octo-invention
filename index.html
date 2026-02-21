@@ -1,0 +1,1191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<title>VISIONA — AI Image Studio</title>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400;600&family=Outfit:wght@300;400;500;600&display=swap" rel="stylesheet"/>
+<style>
+*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+
+:root{
+  --bg:#080810;
+  --surface:#0e0e1a;
+  --card:#12121f;
+  --card2:#161625;
+  --border:rgba(255,255,255,0.06);
+  --border2:rgba(255,255,255,0.1);
+  --gold:#c9a84c;
+  --gold-light:#e2c97e;
+  --gold-dim:rgba(201,168,76,0.15);
+  --gold-glow:rgba(201,168,76,0.08);
+  --text:#f2f0eb;
+  --text2:#a8a6a0;
+  --text3:#5a5870;
+  --success:#4ecb8d;
+  --error:#e05656;
+  --warn:#e09556;
+  --radius:14px;
+  --radius-sm:8px;
+}
+
+html{scroll-behavior:smooth}
+body{
+  font-family:'Outfit',sans-serif;
+  background:var(--bg);
+  color:var(--text);
+  min-height:100vh;
+  overflow-x:hidden;
+}
+
+/* GRAIN */
+body::after{
+  content:'';position:fixed;inset:0;
+  background-image:url("data:image/svg+xml,%3Csvg viewBox='0 0 512 512' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.75' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)' opacity='0.035'/%3E%3C/svg%3E");
+  pointer-events:none;z-index:9999;opacity:0.6;mix-blend-mode:overlay;
+}
+
+/* AMBIENT BG */
+body::before{
+  content:'';position:fixed;inset:0;pointer-events:none;
+  background:
+    radial-gradient(ellipse 60% 40% at 10% 0%, rgba(201,168,76,0.04) 0%, transparent 60%),
+    radial-gradient(ellipse 40% 50% at 90% 100%, rgba(100,80,200,0.04) 0%, transparent 60%);
+}
+
+/* ── SCROLLBAR ───────────────────────────── */
+::-webkit-scrollbar{width:4px}
+::-webkit-scrollbar-track{background:var(--bg)}
+::-webkit-scrollbar-thumb{background:rgba(201,168,76,0.2);border-radius:2px}
+
+/* ── HEADER ──────────────────────────────── */
+header{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:0 40px;height:64px;
+  border-bottom:1px solid var(--border);
+  position:sticky;top:0;
+  background:rgba(8,8,16,0.8);
+  backdrop-filter:blur(24px);
+  z-index:200;
+}
+.logo{
+  font-family:'Cormorant Garamond',serif;
+  font-weight:300;font-size:22px;letter-spacing:6px;
+  text-transform:uppercase;color:var(--text);
+  display:flex;align-items:center;gap:12px;
+}
+.logo-mark{
+  width:28px;height:28px;
+  border:1px solid var(--gold);
+  border-radius:50%;
+  display:flex;align-items:center;justify-content:center;
+  position:relative;
+}
+.logo-mark::before{
+  content:'';width:8px;height:8px;
+  background:var(--gold);border-radius:50%;
+}
+.logo span{color:var(--gold);font-weight:600;}
+
+.header-right{display:flex;align-items:center;gap:16px;}
+
+.status-badge{
+  display:flex;align-items:center;gap:8px;
+  padding:6px 14px;border-radius:20px;
+  background:var(--card);border:1px solid var(--border);
+  font-size:12px;color:var(--text2);letter-spacing:0.3px;
+  transition:all 0.3s;
+}
+.status-dot{
+  width:7px;height:7px;border-radius:50%;
+  background:var(--text3);transition:all 0.3s;flex-shrink:0;
+}
+.status-dot.on{background:var(--success);box-shadow:0 0 8px var(--success);animation:blink 2s infinite}
+.status-dot.err{background:var(--error);box-shadow:0 0 6px var(--error)}
+.status-dot.checking{background:var(--warn);animation:blink 0.8s infinite}
+@keyframes blink{0%,100%{opacity:1}50%{opacity:0.3}}
+
+.stats-bar{display:flex;align-items:center;gap:20px;}
+.stat-item{font-size:11px;color:var(--text3);letter-spacing:0.5px;text-transform:uppercase;}
+.stat-item strong{color:var(--gold);font-size:14px;font-weight:500;display:block;margin-bottom:1px;}
+
+/* ── LAYOUT ──────────────────────────────── */
+.app{display:grid;grid-template-columns:360px 1fr;min-height:calc(100vh - 64px);}
+
+/* ── SIDEBAR ─────────────────────────────── */
+.sidebar{
+  border-right:1px solid var(--border);
+  background:var(--surface);
+  display:flex;flex-direction:column;
+  max-height:calc(100vh - 64px);
+  overflow-y:auto;position:sticky;top:64px;
+}
+.sidebar-inner{padding:28px 24px;display:flex;flex-direction:column;gap:20px;}
+
+.panel-label{
+  font-size:10px;letter-spacing:2.5px;text-transform:uppercase;
+  color:var(--text3);margin-bottom:8px;font-weight:500;
+}
+
+/* FORM ELEMENTS */
+textarea,input[type=text],select{
+  width:100%;background:var(--card);
+  border:1px solid var(--border);color:var(--text);
+  border-radius:var(--radius-sm);
+  padding:12px 14px;font-family:'Outfit',sans-serif;
+  font-size:13.5px;resize:none;outline:none;
+  transition:border-color 0.25s,box-shadow 0.25s;
+  line-height:1.55;
+}
+textarea:focus,input:focus,select:focus{
+  border-color:rgba(201,168,76,0.35);
+  box-shadow:0 0 0 3px rgba(201,168,76,0.07);
+}
+textarea{min-height:106px;}
+select option{background:var(--card2);}
+
+/* PROMPT WRAPPER */
+.prompt-wrap{position:relative;}
+.prompt-wrap textarea{padding-right:42px;}
+.prompt-char-count{
+  position:absolute;bottom:10px;right:12px;
+  font-size:10px;color:var(--text3);pointer-events:none;
+}
+
+/* RANGE SLIDER */
+.slider-row{display:flex;flex-direction:column;gap:6px;}
+.slider-header{display:flex;justify-content:space-between;align-items:center;}
+.slider-label{font-size:12px;color:var(--text2);}
+.slider-value{
+  font-size:12px;color:var(--gold);
+  background:var(--gold-dim);
+  padding:1px 8px;border-radius:4px;font-weight:500;
+}
+input[type=range]{
+  width:100%;-webkit-appearance:none;
+  height:3px;border-radius:2px;outline:none;padding:0;border:none;
+  background:linear-gradient(to right,var(--gold) 0%,var(--gold) var(--pct,40%),rgba(255,255,255,0.08) var(--pct,40%));
+  cursor:pointer;
+}
+input[type=range]::-webkit-slider-thumb{
+  -webkit-appearance:none;width:14px;height:14px;
+  border-radius:50%;background:var(--gold);
+  box-shadow:0 0 8px rgba(201,168,76,0.4);
+  transition:transform 0.15s;cursor:pointer;
+}
+input[type=range]::-webkit-slider-thumb:hover{transform:scale(1.2);}
+
+/* OVERRIDE PANEL */
+.override-wrap{
+  border:1px solid var(--border);
+  border-radius:var(--radius-sm);overflow:hidden;
+}
+.override-toggle-row{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:11px 14px;cursor:pointer;
+  background:var(--card);transition:background 0.2s;
+  user-select:none;
+}
+.override-toggle-row:hover{background:var(--card2);}
+.override-label-wrap{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--text2);}
+.warn-chip{
+  font-size:10px;background:rgba(224,149,86,0.12);
+  color:var(--warn);border:1px solid rgba(224,149,86,0.25);
+  border-radius:3px;padding:1px 6px;letter-spacing:0.3px;
+}
+
+/* PILL TOGGLE */
+.pill-toggle{width:34px;height:18px;position:relative;flex-shrink:0;}
+.pill-toggle input{opacity:0;width:0;height:0;}
+.pill-track{
+  position:absolute;inset:0;background:#1e1e2e;
+  border-radius:9px;transition:background 0.3s;cursor:pointer;
+  border:1px solid var(--border2);
+}
+.pill-track::after{
+  content:'';position:absolute;
+  width:12px;height:12px;background:var(--text3);
+  border-radius:50%;top:2px;left:2px;
+  transition:transform 0.25s,background 0.25s;
+}
+.pill-toggle input:checked+.pill-track{background:rgba(224,149,86,0.2);border-color:var(--warn);}
+.pill-toggle input:checked+.pill-track::after{transform:translateX(16px);background:var(--warn);}
+
+.override-body{
+  display:none;padding:16px;
+  border-top:1px solid var(--border);
+  background:rgba(224,149,86,0.02);
+  flex-direction:column;gap:14px;
+}
+.override-body.open{display:flex;}
+.override-notice{
+  font-size:11px;color:var(--warn);
+  background:rgba(224,149,86,0.07);
+  border:1px solid rgba(224,149,86,0.15);
+  border-radius:6px;padding:8px 10px;line-height:1.5;
+}
+
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+label.field-label{font-size:11px;color:var(--text3);margin-bottom:5px;display:block;letter-spacing:0.3px;}
+
+/* DT BADGE */
+.dt-badge{
+  background:linear-gradient(135deg,rgba(78,203,141,0.06),rgba(78,203,141,0.02));
+  border:1px solid rgba(78,203,141,0.15);
+  border-radius:var(--radius-sm);padding:13px;
+}
+.dt-badge-title{
+  font-size:12px;font-weight:500;color:var(--success);
+  margin-bottom:5px;display:flex;align-items:center;gap:6px;
+}
+.dt-badge p{font-size:11.5px;color:var(--text3);line-height:1.6;}
+
+/* PROGRESS */
+.gen-progress{
+  background:var(--card);border:1px solid rgba(201,168,76,0.12);
+  border-radius:var(--radius-sm);padding:13px;display:none;
+}
+.gen-progress.active{display:block;}
+.gen-progress-label{
+  font-size:11px;color:var(--text3);margin-bottom:8px;
+  display:flex;align-items:center;gap:6px;
+}
+.gen-progress-label::before{
+  content:'';width:6px;height:6px;border-radius:50%;
+  background:var(--gold);animation:blink 0.8s infinite;flex-shrink:0;
+}
+.progress-track{height:2px;background:rgba(255,255,255,0.05);border-radius:1px;overflow:hidden;}
+.progress-bar{
+  height:100%;width:55%;
+  background:linear-gradient(90deg,var(--gold),var(--gold-light));
+  border-radius:1px;
+  animation:indeterminate 2s ease-in-out infinite;
+}
+@keyframes indeterminate{0%{transform:translateX(-150%)}100%{transform:translateX(280%)}}
+
+/* GENERATE BUTTON */
+.gen-btn{
+  display:flex;align-items:center;justify-content:center;gap:10px;
+  width:100%;padding:15px;
+  background:linear-gradient(135deg,var(--gold),#b8912e);
+  color:#0a0800;border:none;border-radius:var(--radius-sm);
+  font-family:'Outfit',sans-serif;font-size:14px;font-weight:600;
+  letter-spacing:1.5px;text-transform:uppercase;
+  cursor:pointer;transition:all 0.25s;
+  position:relative;overflow:hidden;
+}
+.gen-btn::before{
+  content:'';position:absolute;inset:0;
+  background:linear-gradient(135deg,rgba(255,255,255,0.15),transparent);
+  opacity:0;transition:opacity 0.25s;
+}
+.gen-btn:hover:not(:disabled)::before{opacity:1;}
+.gen-btn:hover:not(:disabled){transform:translateY(-1px);box-shadow:0 8px 24px rgba(201,168,76,0.25);}
+.gen-btn:active:not(:disabled){transform:translateY(0);}
+.gen-btn:disabled{background:var(--card2);color:var(--text3);cursor:not-allowed;box-shadow:none;}
+
+.btn-spinner{
+  width:16px;height:16px;
+  border:2px solid rgba(0,0,0,0.25);border-top-color:rgba(0,0,0,0.7);
+  border-radius:50%;animation:spin 0.6s linear infinite;display:none;
+}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ── MAIN PANEL ───────────────────────────── */
+.main-panel{display:flex;flex-direction:column;}
+
+/* TOOLBAR */
+.toolbar{
+  display:flex;align-items:center;justify-content:space-between;
+  padding:20px 32px;
+  border-bottom:1px solid var(--border);
+  background:rgba(8,8,16,0.5);
+}
+.toolbar-left{display:flex;align-items:baseline;gap:12px;}
+.gallery-heading{
+  font-family:'Cormorant Garamond',serif;
+  font-size:26px;font-weight:300;letter-spacing:2px;
+  color:var(--text);
+}
+.gallery-heading em{color:var(--gold);font-style:normal;}
+.img-count{font-size:12px;color:var(--text3);letter-spacing:0.5px;}
+
+.toolbar-right{display:flex;align-items:center;gap:8px;}
+
+.tool-btn{
+  display:flex;align-items:center;gap:6px;
+  padding:7px 13px;
+  background:transparent;border:1px solid var(--border);
+  color:var(--text2);border-radius:var(--radius-sm);
+  font-family:'Outfit',sans-serif;font-size:12px;
+  cursor:pointer;transition:all 0.2s;letter-spacing:0.3px;
+}
+.tool-btn:hover{border-color:var(--border2);color:var(--text);background:var(--card);}
+.tool-btn.danger:hover{border-color:rgba(224,86,86,0.4);color:var(--error);}
+
+.view-toggle{display:flex;gap:2px;background:var(--card);border:1px solid var(--border);border-radius:var(--radius-sm);padding:2px;}
+.view-btn{
+  width:30px;height:28px;display:flex;align-items:center;justify-content:center;
+  border-radius:6px;border:none;background:transparent;
+  color:var(--text3);cursor:pointer;transition:all 0.2s;font-size:13px;
+}
+.view-btn.active{background:var(--card2);color:var(--text);}
+
+/* GALLERY AREA */
+.gallery-area{flex:1;padding:28px 32px;overflow-y:auto;}
+
+/* EMPTY STATE */
+.empty{
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  min-height:420px;gap:16px;color:var(--text3);
+}
+.empty-icon-wrap{
+  width:88px;height:88px;
+  border:1px dashed rgba(201,168,76,0.2);
+  border-radius:24px;display:flex;align-items:center;justify-content:center;
+  margin-bottom:4px;
+  background:radial-gradient(circle,rgba(201,168,76,0.04),transparent);
+}
+.empty-icon-wrap svg{opacity:0.3;}
+.empty h3{font-family:'Cormorant Garamond',serif;font-size:20px;font-weight:300;color:var(--text2);letter-spacing:1px;}
+.empty p{font-size:13px;color:var(--text3);letter-spacing:0.3px;}
+
+/* IMAGE GRID */
+.img-grid{
+  display:grid;
+  grid-template-columns:repeat(auto-fill,minmax(260px,1fr));
+  gap:16px;
+}
+.img-grid.cols-2{grid-template-columns:repeat(2,1fr);}
+.img-grid.cols-3{grid-template-columns:repeat(3,1fr);}
+.img-grid.cols-4{grid-template-columns:repeat(4,1fr);}
+
+/* IMAGE CARD */
+.img-card{
+  border-radius:var(--radius);overflow:hidden;
+  background:var(--card);border:1px solid var(--border);
+  transition:transform 0.25s,box-shadow 0.25s,border-color 0.25s;
+  animation:cardIn 0.5s cubic-bezier(0.22,1,0.36,1) both;
+  cursor:pointer;position:relative;
+}
+@keyframes cardIn{from{opacity:0;transform:translateY(20px) scale(0.97)}to{opacity:1;transform:none}}
+.img-card:hover{
+  transform:translateY(-3px);
+  box-shadow:0 16px 40px rgba(0,0,0,0.5),0 0 0 1px rgba(201,168,76,0.15);
+  border-color:rgba(201,168,76,0.2);
+}
+
+.img-card-thumb{position:relative;overflow:hidden;aspect-ratio:1;}
+.img-card-thumb img{
+  width:100%;height:100%;object-fit:cover;display:block;
+  transition:transform 0.4s cubic-bezier(0.22,1,0.36,1);
+}
+.img-card:hover .img-card-thumb img{transform:scale(1.04);}
+
+/* CARD OVERLAY */
+.card-overlay{
+  position:absolute;inset:0;
+  background:linear-gradient(to top,rgba(8,8,16,0.95) 0%,rgba(8,8,16,0.3) 50%,transparent 100%);
+  opacity:0;transition:opacity 0.25s;
+  display:flex;flex-direction:column;justify-content:flex-end;padding:14px;
+}
+.img-card:hover .card-overlay{opacity:1;}
+.card-actions{display:flex;gap:6px;}
+.card-action-btn{
+  flex:1;padding:7px 6px;
+  background:rgba(255,255,255,0.08);
+  backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,0.12);
+  color:var(--text);border-radius:7px;
+  font-family:'Outfit',sans-serif;font-size:11px;
+  cursor:pointer;transition:all 0.18s;
+  display:flex;align-items:center;justify-content:center;gap:4px;
+}
+.card-action-btn:hover{background:rgba(201,168,76,0.2);border-color:rgba(201,168,76,0.3);color:var(--gold);}
+.card-action-btn.primary{background:rgba(201,168,76,0.15);border-color:rgba(201,168,76,0.3);color:var(--gold);}
+.card-action-btn.primary:hover{background:rgba(201,168,76,0.3);}
+
+/* FAVORITE BADGE */
+.fav-badge{
+  position:absolute;top:10px;right:10px;
+  width:28px;height:28px;border-radius:50%;
+  background:rgba(8,8,16,0.6);backdrop-filter:blur(8px);
+  border:1px solid rgba(255,255,255,0.08);
+  display:flex;align-items:center;justify-content:center;
+  font-size:13px;cursor:pointer;
+  transition:all 0.2s;opacity:0;z-index:2;
+}
+.img-card:hover .fav-badge{opacity:1;}
+.fav-badge.active{opacity:1;background:rgba(201,168,76,0.2);border-color:rgba(201,168,76,0.4);}
+.fav-badge:hover{transform:scale(1.15);}
+
+/* CARD META */
+.img-card-meta{padding:11px 13px;}
+.meta-prompt{
+  font-size:11.5px;color:var(--text2);
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  margin-bottom:6px;line-height:1.4;
+}
+.meta-tags{display:flex;align-items:center;gap:6px;}
+.meta-tag{
+  font-size:10px;color:var(--text3);
+  background:rgba(255,255,255,0.04);
+  border:1px solid var(--border);
+  border-radius:3px;padding:1px 6px;letter-spacing:0.2px;
+}
+.meta-time{font-size:10px;color:var(--text3);margin-left:auto;}
+
+/* SKELETON */
+.skel-card{
+  border-radius:var(--radius);overflow:hidden;
+  background:var(--card);border:1px solid rgba(201,168,76,0.1);
+  animation:cardIn 0.3s ease;
+}
+.skel-img{
+  aspect-ratio:1;
+  background:linear-gradient(135deg,#12121f,#1a1a2e,#12121f);
+  background-size:300% 300%;
+  animation:shimmer 2.5s ease infinite;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  gap:14px;
+}
+@keyframes shimmer{0%{background-position:0% 50%}50%{background-position:100% 50%}100%{background-position:0% 50%}}
+.skel-spinner{
+  width:32px;height:32px;
+  border:2px solid rgba(201,168,76,0.1);
+  border-top-color:var(--gold);
+  border-radius:50%;animation:spin 1s linear infinite;
+}
+.skel-text{font-size:12px;color:var(--text3);text-align:center;max-width:70%;}
+.skel-meta{padding:11px 13px;display:flex;flex-direction:column;gap:6px;}
+.skel-line{height:10px;background:rgba(255,255,255,0.04);border-radius:3px;}
+.skel-line.short{width:60%;}
+
+/* ── LIGHTBOX ─────────────────────────────── */
+.lightbox{
+  position:fixed;inset:0;z-index:1000;
+  display:none;align-items:center;justify-content:center;
+  background:rgba(4,4,10,0.94);
+  backdrop-filter:blur(12px);
+  animation:lbIn 0.25s ease;
+}
+@keyframes lbIn{from{opacity:0}to{opacity:1}}
+.lightbox.open{display:flex;}
+.lightbox-inner{
+  position:relative;max-width:90vw;max-height:90vh;
+  display:flex;flex-direction:column;gap:16px;
+  align-items:center;
+}
+.lightbox-img-wrap{
+  position:relative;border-radius:var(--radius);overflow:hidden;
+  box-shadow:0 32px 80px rgba(0,0,0,0.7),0 0 0 1px rgba(201,168,76,0.15);
+}
+.lightbox-img-wrap img{
+  max-width:80vw;max-height:75vh;
+  display:block;object-fit:contain;
+  border-radius:var(--radius);
+}
+.lightbox-info{
+  display:flex;align-items:center;gap:12px;
+  background:var(--card);border:1px solid var(--border);
+  border-radius:var(--radius-sm);padding:10px 16px;
+  max-width:80vw;
+}
+.lb-prompt{
+  font-size:13px;color:var(--text2);
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1;
+}
+.lb-btns{display:flex;gap:8px;flex-shrink:0;}
+.lb-btn{
+  padding:7px 14px;border-radius:var(--radius-sm);
+  font-family:'Outfit',sans-serif;font-size:12px;
+  cursor:pointer;transition:all 0.2s;
+  display:flex;align-items:center;gap:5px;font-weight:500;
+}
+.lb-btn.dl{background:var(--gold-dim);border:1px solid rgba(201,168,76,0.25);color:var(--gold);}
+.lb-btn.dl:hover{background:rgba(201,168,76,0.25);}
+.lb-btn.close{background:rgba(224,86,86,0.08);border:1px solid rgba(224,86,86,0.2);color:var(--error);}
+.lb-btn.close:hover{background:rgba(224,86,86,0.15);}
+.lb-nav{
+  position:absolute;top:50%;transform:translateY(-50%);
+  width:40px;height:40px;border-radius:50%;
+  background:rgba(8,8,16,0.8);border:1px solid var(--border2);
+  color:var(--text2);font-size:18px;
+  display:flex;align-items:center;justify-content:center;
+  cursor:pointer;transition:all 0.2s;z-index:10;
+}
+.lb-nav:hover{background:var(--card2);color:var(--text);border-color:var(--gold);}
+.lb-nav.prev{left:-22px;}
+.lb-nav.next{right:-22px;}
+
+/* ── TOAST ────────────────────────────────── */
+#toast-wrap{position:fixed;bottom:28px;right:28px;display:flex;flex-direction:column;gap:8px;z-index:2000;}
+.toast{
+  display:flex;align-items:center;gap:10px;
+  padding:11px 16px;border-radius:var(--radius-sm);
+  font-size:13px;color:var(--text);
+  border:1px solid var(--border);
+  background:var(--card2);
+  box-shadow:0 8px 24px rgba(0,0,0,0.4);
+  animation:toastIn 0.3s cubic-bezier(0.22,1,0.36,1);
+  max-width:320px;line-height:1.4;
+  pointer-events:none;
+}
+@keyframes toastIn{from{opacity:0;transform:translateX(20px)}to{opacity:1;transform:none}}
+.toast.success{border-color:rgba(78,203,141,0.25);background:rgba(78,203,141,0.06);}
+.toast.error{border-color:rgba(224,86,86,0.25);background:rgba(224,86,86,0.06);color:var(--error);}
+.toast.warn{border-color:rgba(224,149,86,0.25);background:rgba(224,149,86,0.06);color:var(--warn);}
+.toast-icon{font-size:14px;flex-shrink:0;}
+
+/* ── PROMPT HISTORY ───────────────────────── */
+.ph-list{display:flex;flex-direction:column;gap:4px;max-height:120px;overflow-y:auto;}
+.ph-item{
+  font-size:11.5px;color:var(--text3);padding:5px 8px;
+  border-radius:5px;cursor:pointer;transition:all 0.15s;
+  white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  border:1px solid transparent;
+}
+.ph-item:hover{background:var(--card2);border-color:var(--border);color:var(--text2);}
+.ph-item:hover::before{content:'↑ ';color:var(--gold);}
+.ph-empty{font-size:11px;color:var(--text3);font-style:italic;padding:4px 2px;}
+
+/* ── RESPONSIVE ───────────────────────────── */
+@media(max-width:900px){
+  .app{grid-template-columns:1fr;}
+  .sidebar{max-height:none;position:static;border-right:none;border-bottom:1px solid var(--border);}
+  header{padding:0 20px;}
+  .stats-bar{display:none;}
+  .gallery-area{padding:20px;}
+  .toolbar{padding:16px 20px;}
+}
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="logo">
+    <div class="logo-mark"></div>
+    VISIONA<span>.</span>
+  </div>
+  <div class="header-right">
+    <div class="stats-bar">
+      <div class="stat-item"><strong id="stat-total">0</strong>Generated</div>
+      <div class="stat-item"><strong id="stat-today">0</strong>Today</div>
+      <div class="stat-item"><strong id="stat-fav">0</strong>Saved</div>
+    </div>
+    <div class="status-badge">
+      <div class="status-dot checking" id="statusDot"></div>
+      <span id="statusText">Connecting...</span>
+    </div>
+  </div>
+</header>
+
+<div class="app">
+
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="sidebar-inner">
+
+      <!-- DT BADGE -->
+      <div class="dt-badge">
+        <div class="dt-badge-title">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><circle cx="6" cy="6" r="5" stroke="#4ecb8d" stroke-width="1.5"/><path d="M4 6l1.5 1.5L8 4" stroke="#4ecb8d" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Draw Things Settings Active
+        </div>
+        <p>Your model, steps & sampler from Draw Things will be used. Website won't override your settings.</p>
+      </div>
+
+      <!-- PROMPT -->
+      <div>
+        <p class="panel-label">Prompt</p>
+        <div class="prompt-wrap">
+          <textarea id="promptInput" placeholder="Describe your image... e.g. a cinematic portrait of a woman on a superbike, golden hour, 4K, photorealistic" oninput="updateCharCount(this)"></textarea>
+          <span class="prompt-char-count" id="charCount">0</span>
+        </div>
+      </div>
+
+      <!-- NEGATIVE PROMPT -->
+      <div>
+        <p class="panel-label">Negative Prompt</p>
+        <textarea id="negPrompt" style="min-height:68px;color:var(--text3);" placeholder="What to avoid...">ugly, blurry, watermark, low quality, deformed, bad anatomy, extra limbs, text</textarea>
+      </div>
+
+      <!-- PROMPT HISTORY -->
+      <div>
+        <p class="panel-label">Recent Prompts</p>
+        <div class="ph-list" id="promptHistory">
+          <div class="ph-empty" id="phEmpty">No history yet</div>
+        </div>
+      </div>
+
+      <!-- ADVANCED OVERRIDE -->
+      <div class="override-wrap">
+        <div class="override-toggle-row" onclick="toggleOverride()">
+          <div class="override-label-wrap">
+            <svg width="14" height="14" viewBox="0 0 14 14" fill="none"><path d="M7 1v2M7 11v2M1 7h2M11 7h2M2.93 2.93l1.41 1.41M9.66 9.66l1.41 1.41M2.93 11.07l1.41-1.41M9.66 4.34l1.41-1.41" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></svg>
+            Advanced Override
+            <span class="warn-chip">MODIFIES DRAW THINGS</span>
+          </div>
+          <label class="pill-toggle" onclick="event.stopPropagation()">
+            <input type="checkbox" id="overrideToggle" onchange="handleOverrideTgl(this)">
+            <span class="pill-track"></span>
+          </label>
+        </div>
+        <div class="override-body" id="overrideBody">
+          <div class="override-notice">⚠️ These settings will override your Draw Things configuration.</div>
+          <div class="grid2">
+            <div>
+              <label class="field-label">Width</label>
+              <select id="imgW"><option value="512">512px</option><option value="768">768px</option><option value="1024" selected>1024px</option></select>
+            </div>
+            <div>
+              <label class="field-label">Height</label>
+              <select id="imgH"><option value="512">512px</option><option value="768">768px</option><option value="1024" selected>1024px</option></select>
+            </div>
+          </div>
+          <div class="slider-row">
+            <div class="slider-header"><span class="slider-label">Steps</span><span class="slider-value" id="stepsV">20</span></div>
+            <input type="range" id="stepsR" min="5" max="50" value="20" oninput="syncSlider(this,'stepsV')">
+          </div>
+          <div class="slider-row">
+            <div class="slider-header"><span class="slider-label">CFG Scale</span><span class="slider-value" id="cfgV">7</span></div>
+            <input type="range" id="cfgR" min="1" max="20" value="7" step="0.5" oninput="syncSlider(this,'cfgV')">
+          </div>
+          <div>
+            <label class="field-label">Sampler</label>
+            <select id="sampler">
+              <option>DPM++ 2M Karras</option>
+              <option>Euler a</option>
+              <option>DDIM</option>
+              <option>UniPC</option>
+            </select>
+          </div>
+        </div>
+      </div>
+
+      <!-- PROGRESS -->
+      <div class="gen-progress" id="genProgress">
+        <div class="gen-progress-label">Generating on Draw Things...</div>
+        <div class="progress-track"><div class="progress-bar"></div></div>
+      </div>
+
+      <!-- GENERATE BTN -->
+      <button class="gen-btn" id="genBtn" onclick="generate()">
+        <div class="btn-spinner" id="btnSpinner"></div>
+        <span id="btnLabel">Generate Image</span>
+      </button>
+
+    </div>
+  </aside>
+
+  <!-- MAIN PANEL -->
+  <div class="main-panel">
+    <div class="toolbar">
+      <div class="toolbar-left">
+        <h2 class="gallery-heading">Image <em>Gallery</em></h2>
+        <span class="img-count" id="imgCount">0 images</span>
+      </div>
+      <div class="toolbar-right">
+        <div class="view-toggle">
+          <button class="view-btn active" id="vb2" onclick="setView(2)" title="2 columns">⊞</button>
+          <button class="view-btn" id="vb3" onclick="setView(3)" title="3 columns">⊟</button>
+          <button class="view-btn" id="vb4" onclick="setView(4)" title="4 columns">⊠</button>
+        </div>
+        <button class="tool-btn" onclick="toggleFavFilter()" id="favFilterBtn" title="Show only favorites">
+          <span>☆</span> Favorites
+        </button>
+        <button class="tool-btn danger" onclick="clearAll()">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M1 3h10M4 3V2h4v1M5 5.5v4M7 5.5v4M2 3l.75 7.5h6.5L10 3" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Clear All
+        </button>
+      </div>
+    </div>
+
+    <div class="gallery-area">
+      <div class="img-grid cols-3" id="imgGrid">
+        <!-- EMPTY STATE -->
+        <div style="grid-column:1/-1">
+          <div class="empty" id="emptyState">
+            <div class="empty-icon-wrap">
+              <svg width="36" height="36" viewBox="0 0 36 36" fill="none"><rect x="3" y="6" width="30" height="24" rx="3" stroke="currentColor" stroke-width="1.5"/><path d="M3 24l8-8 6 6 4-4 12 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="14" r="2.5" stroke="currentColor" stroke-width="1.5"/></svg>
+            </div>
+            <h3>Your canvas awaits</h3>
+            <p>Write a prompt and generate your first image</p>
+            <p style="font-size:11px;margin-top:4px;">Tip: Press ⌘ + Enter to generate quickly</p>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+</div>
+
+<!-- LIGHTBOX -->
+<div class="lightbox" id="lightbox" onclick="closeLightboxOnBg(event)">
+  <div class="lightbox-inner">
+    <div class="lightbox-img-wrap">
+      <img id="lbImg" src="" alt=""/>
+      <button class="lb-nav prev" id="lbPrev" onclick="lbNavigate(-1)">‹</button>
+      <button class="lb-nav next" id="lbNext" onclick="lbNavigate(1)">›</button>
+    </div>
+    <div class="lightbox-info">
+      <span class="lb-prompt" id="lbPrompt"></span>
+      <div class="lb-btns">
+        <button class="lb-btn dl" onclick="lbDownload()">
+          <svg width="12" height="12" viewBox="0 0 12 12" fill="none"><path d="M6 1v7M3 6l3 3 3-3M1 10h10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          Download
+        </button>
+        <button class="lb-btn close" onclick="closeLightbox()">✕ Close</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- TOAST CONTAINER -->
+<div id="toast-wrap"></div>
+
+<script>
+// ═══════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════
+// Smart endpoint: localhost uses proxy.py, Vercel uses serverless function
+const IS_LOCAL = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
+const API_ENDPOINT = IS_LOCAL ? 'http://localhost:8080' : '';
+
+
+// ═══════════════════════════════════════════
+// STATE
+// ═══════════════════════════════════════════
+let images = JSON.parse(localStorage.getItem('visiona_images') || '[]');
+let stats = JSON.parse(localStorage.getItem('visiona_stats') || '{"total":0,"today":0,"todayDate":"","favs":0}');
+let promptHistory = JSON.parse(localStorage.getItem('visiona_prompts') || '[]');
+let isGenerating = false;
+let currentView = 3;
+let lbIndex = 0;
+let showFavOnly = false;
+
+// Fix today counter
+const todayStr = new Date().toDateString();
+if (stats.todayDate !== todayStr) { stats.today = 0; stats.todayDate = todayStr; }
+
+// ═══════════════════════════════════════════
+// INIT
+// ═══════════════════════════════════════════
+document.addEventListener('DOMContentLoaded', () => {
+  renderGallery();
+  renderPromptHistory();
+  updateStats();
+  checkConnection();
+  setInterval(checkConnection, 15000);
+  // Init sliders
+  syncSlider(document.getElementById('stepsR'), 'stepsV');
+  syncSlider(document.getElementById('cfgR'), 'cfgV');
+});
+
+// ═══════════════════════════════════════════
+// STATUS
+// ═══════════════════════════════════════════
+async function checkConnection() {
+  setStatus('checking', 'Connecting...');
+  try {
+    const checkUrl = IS_LOCAL ? `${API_ENDPOINT}/sdapi/v1/options` : `${API_ENDPOINT}/api/generate`;
+    const r = await fetch(checkUrl, { signal: AbortSignal.timeout(5000) });
+    setStatus('on', 'Draw Things Online');
+  } catch(e) {
+    setStatus('err', e.name === 'TypeError' ? 'Run proxy.py first' : 'Offline');
+  }
+}
+function setStatus(type, text) {
+  document.getElementById('statusDot').className = 'status-dot ' + type;
+  document.getElementById('statusText').textContent = text;
+}
+
+// ═══════════════════════════════════════════
+// GENERATE
+// ═══════════════════════════════════════════
+async function generate() {
+  if (isGenerating) return;
+  const prompt = document.getElementById('promptInput').value.trim();
+  if (!prompt) { toast('Write a prompt first', 'warn'); return; }
+
+  const overrideOn = document.getElementById('overrideToggle').checked;
+  const payload = {
+    prompt,
+    negative_prompt: document.getElementById('negPrompt').value.trim()
+  };
+  if (overrideOn) {
+    payload.width = +document.getElementById('imgW').value;
+    payload.height = +document.getElementById('imgH').value;
+    payload.steps = +document.getElementById('stepsR').value;
+    payload.cfg_scale = +document.getElementById('cfgR').value;
+    payload.sampler_name = document.getElementById('sampler').value;
+  }
+
+  // UI loading
+  isGenerating = true;
+  setGenUI(true);
+  const skId = 'sk' + Date.now();
+  addSkeleton(skId, prompt);
+  hideEmpty();
+
+  const t0 = Date.now();
+  try {
+    const res = await fetch(`${API_ENDPOINT}/api/generate`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(300000)
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = await res.json();
+    if (!data.images?.length) throw new Error('No image data returned');
+
+    let b64 = data.images[0];
+    if (b64.startsWith('data:')) b64 = b64.split(',')[1];
+
+    const elapsed = ((Date.now() - t0) / 1000).toFixed(1);
+    const imgObj = {
+      id: Date.now(),
+      b64,
+      prompt,
+      elapsed,
+      fav: false,
+      date: new Date().toISOString()
+    };
+    images.unshift(imgObj);
+    saveImages();
+
+    // Stats
+    stats.total++; stats.today++;
+    saveStats();
+    updateStats();
+
+    // Prompt history
+    addToPromptHistory(prompt);
+
+    replaceSkeleton(skId, imgObj);
+    updateImgCount();
+    toast(`✦ Image generated in ${elapsed}s`, 'success');
+
+  } catch(err) {
+    removeSkeleton(skId);
+    if (!images.length) showEmpty();
+    if (err.name === 'AbortError') toast('Timeout — try fewer steps', 'error');
+    else if (err.message.includes('fetch') || err.message.includes('ERR_CONNECTION')) toast('Cannot reach proxy — run proxy.py', 'error');
+    else toast('Error: ' + err.message, 'error');
+  } finally {
+    isGenerating = false;
+    setGenUI(false);
+  }
+}
+
+function setGenUI(loading) {
+  const btn = document.getElementById('genBtn');
+  btn.disabled = loading;
+  document.getElementById('btnSpinner').style.display = loading ? 'block' : 'none';
+  document.getElementById('btnLabel').textContent = loading ? 'Generating...' : 'Generate Image';
+  document.getElementById('genProgress').classList.toggle('active', loading);
+}
+
+// ═══════════════════════════════════════════
+// GALLERY RENDER
+// ═══════════════════════════════════════════
+function renderGallery() {
+  const grid = document.getElementById('imgGrid');
+  const toShow = showFavOnly ? images.filter(i => i.fav) : images;
+
+  // Clear non-skeleton cards
+  [...grid.querySelectorAll('.img-card')].forEach(c => c.remove());
+  document.getElementById('emptyState')?.parentElement?.remove?.();
+
+  if (!toShow.length) {
+    const wrap = document.createElement('div');
+    wrap.style.gridColumn = '1/-1';
+    wrap.innerHTML = `<div class="empty" id="emptyState">
+      <div class="empty-icon-wrap">
+        <svg width="36" height="36" viewBox="0 0 36 36" fill="none"><rect x="3" y="6" width="30" height="24" rx="3" stroke="currentColor" stroke-width="1.5"/><path d="M3 24l8-8 6 6 4-4 12 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="14" r="2.5" stroke="currentColor" stroke-width="1.5"/></svg>
+      </div>
+      <h3>${showFavOnly ? 'No favorites yet' : 'Your canvas awaits'}</h3>
+      <p>${showFavOnly ? 'Star images to save them here' : 'Write a prompt and generate your first image'}</p>
+    </div>`;
+    grid.appendChild(wrap);
+    return;
+  }
+
+  toShow.forEach((img, idx) => {
+    const card = buildCard(img, idx);
+    grid.appendChild(card);
+  });
+  updateImgCount();
+}
+
+function buildCard(img, idx) {
+  const card = document.createElement('div');
+  card.className = 'img-card';
+  card.dataset.id = img.id;
+  const timeAgo = getTimeAgo(img.date);
+
+  card.innerHTML = `
+    <div class="img-card-thumb">
+      <img src="data:image/png;base64,${img.b64}" alt="${esc(img.prompt)}" loading="lazy"/>
+      <div class="card-overlay">
+        <div class="card-actions">
+          <button class="card-action-btn primary" onclick="openLightbox(${img.id},event)">
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M1 4V1h3M7 1h3v3M10 7v3H7M4 10H1V7" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            View
+          </button>
+          <button class="card-action-btn" onclick="downloadImg(${img.id},event)">
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><path d="M5.5 1v6M3 5l2.5 2.5L8 5M1 9.5h9" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            Save
+          </button>
+          <button class="card-action-btn" onclick="copyPromptFn(${img.id},event)">
+            <svg width="11" height="11" viewBox="0 0 11 11" fill="none"><rect x="1" y="3" width="7" height="8" rx="1.2" stroke="currentColor" stroke-width="1.2"/><path d="M3 3V2a1 1 0 011-1h5a1 1 0 011 1v6a1 1 0 01-1 1H9" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg>
+            Prompt
+          </button>
+        </div>
+      </div>
+      <div class="fav-badge ${img.fav?'active':''}" onclick="toggleFav(${img.id},event)" title="${img.fav?'Remove favorite':'Add to favorites'}">
+        ${img.fav ? '★' : '☆'}
+      </div>
+    </div>
+    <div class="img-card-meta">
+      <div class="meta-prompt" title="${esc(img.prompt)}">${esc(img.prompt)}</div>
+      <div class="meta-tags">
+        <span class="meta-tag">${img.elapsed}s</span>
+        <span class="meta-time">${timeAgo}</span>
+      </div>
+    </div>
+  `;
+  return card;
+}
+
+// ═══════════════════════════════════════════
+// SKELETON
+// ═══════════════════════════════════════════
+function addSkeleton(id, prompt) {
+  const grid = document.getElementById('imgGrid');
+  const el = document.createElement('div');
+  el.className = 'skel-card'; el.id = id;
+  el.innerHTML = `
+    <div class="skel-img">
+      <div class="skel-spinner"></div>
+      <div class="skel-text">${esc(prompt).slice(0,50)}${prompt.length>50?'...':''}</div>
+    </div>
+    <div class="skel-meta">
+      <div class="skel-line"></div>
+      <div class="skel-line short"></div>
+    </div>`;
+  grid.prepend(el);
+}
+function replaceSkeleton(id, img) {
+  const el = document.getElementById(id);
+  if (!el) return;
+  const card = buildCard(img, 0);
+  el.replaceWith(card);
+}
+function removeSkeleton(id) { document.getElementById(id)?.remove(); }
+
+// ═══════════════════════════════════════════
+// LIGHTBOX
+// ═══════════════════════════════════════════
+let lbImgId = null;
+function openLightbox(id, e) {
+  e?.stopPropagation();
+  lbImgId = id;
+  lbIndex = images.findIndex(i => i.id === id);
+  renderLightbox();
+  document.getElementById('lightbox').classList.add('open');
+  document.addEventListener('keydown', lbKeyHandler);
+}
+function renderLightbox() {
+  const img = images[lbIndex];
+  if (!img) return;
+  lbImgId = img.id;
+  document.getElementById('lbImg').src = `data:image/png;base64,${img.b64}`;
+  document.getElementById('lbPrompt').textContent = img.prompt;
+  document.getElementById('lbPrev').style.display = lbIndex > 0 ? 'flex' : 'none';
+  document.getElementById('lbNext').style.display = lbIndex < images.length-1 ? 'flex' : 'none';
+}
+function closeLightbox() {
+  document.getElementById('lightbox').classList.remove('open');
+  document.removeEventListener('keydown', lbKeyHandler);
+}
+function closeLightboxOnBg(e) { if (e.target === document.getElementById('lightbox')) closeLightbox(); }
+function lbNavigate(dir) {
+  lbIndex = Math.max(0, Math.min(images.length-1, lbIndex + dir));
+  renderLightbox();
+}
+function lbDownload() {
+  const img = images[lbIndex];
+  if (img) downloadImgById(img);
+}
+function lbKeyHandler(e) {
+  if (e.key === 'Escape') closeLightbox();
+  if (e.key === 'ArrowLeft') lbNavigate(-1);
+  if (e.key === 'ArrowRight') lbNavigate(1);
+}
+
+// ═══════════════════════════════════════════
+// IMAGE ACTIONS
+// ═══════════════════════════════════════════
+function downloadImg(id, e) {
+  e?.stopPropagation();
+  const img = images.find(i => i.id === id);
+  if (img) downloadImgById(img);
+}
+function downloadImgById(img) {
+  const a = document.createElement('a');
+  a.href = `data:image/png;base64,${img.b64}`;
+  a.download = `visiona-${img.id}.png`;
+  document.body.appendChild(a); a.click(); document.body.removeChild(a);
+  toast('Image saved ↓', 'success');
+}
+
+function copyPromptFn(id, e) {
+  e?.stopPropagation();
+  const img = images.find(i => i.id === id);
+  if (!img) return;
+  navigator.clipboard.writeText(img.prompt).then(() => toast('Prompt copied to clipboard', 'success'));
+}
+
+function toggleFav(id, e) {
+  e?.stopPropagation();
+  const img = images.find(i => i.id === id);
+  if (!img) return;
+  img.fav = !img.fav;
+  stats.favs = images.filter(i => i.fav).length;
+  saveImages(); saveStats(); updateStats();
+  renderGallery();
+  toast(img.fav ? '★ Added to favorites' : '☆ Removed from favorites', 'success');
+}
+
+function toggleFavFilter() {
+  showFavOnly = !showFavOnly;
+  document.getElementById('favFilterBtn').style.color = showFavOnly ? 'var(--gold)' : '';
+  document.getElementById('favFilterBtn').style.borderColor = showFavOnly ? 'rgba(201,168,76,0.3)' : '';
+  renderGallery();
+}
+
+// ═══════════════════════════════════════════
+// VIEW TOGGLE
+// ═══════════════════════════════════════════
+function setView(cols) {
+  currentView = cols;
+  const grid = document.getElementById('imgGrid');
+  grid.className = `img-grid cols-${cols}`;
+  ['vb2','vb3','vb4'].forEach(id => {
+    document.getElementById(id).classList.toggle('active', id === 'vb'+cols);
+  });
+}
+
+// ═══════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════
+function hideEmpty() { document.getElementById('emptyState')?.parentElement?.remove?.(); }
+function showEmpty() {
+  const grid = document.getElementById('imgGrid');
+  const wrap = document.createElement('div');
+  wrap.style.gridColumn = '1/-1';
+  wrap.innerHTML = `<div class="empty" id="emptyState"><div class="empty-icon-wrap"><svg width="36" height="36" viewBox="0 0 36 36" fill="none"><rect x="3" y="6" width="30" height="24" rx="3" stroke="currentColor" stroke-width="1.5"/><path d="M3 24l8-8 6 6 4-4 12 9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/><circle cx="11" cy="14" r="2.5" stroke="currentColor" stroke-width="1.5"/></svg></div><h3>Your canvas awaits</h3><p>Write a prompt and hit generate</p></div>`;
+  grid.appendChild(wrap);
+}
+function clearAll() {
+  if (!images.length) { toast('Gallery is already empty', 'warn'); return; }
+  if (!confirm(`Delete all ${images.length} images? This cannot be undone.`)) return;
+  images = []; saveImages();
+  renderGallery(); updateImgCount();
+  toast('Gallery cleared', 'success');
+}
+function updateImgCount() {
+  const c = showFavOnly ? images.filter(i=>i.fav).length : images.length;
+  document.getElementById('imgCount').textContent = `${c} image${c!==1?'s':''}`;
+}
+function updateStats() {
+  document.getElementById('stat-total').textContent = stats.total;
+  document.getElementById('stat-today').textContent = stats.today;
+  document.getElementById('stat-fav').textContent = images.filter(i=>i.fav).length;
+}
+
+function saveImages() { localStorage.setItem('visiona_images', JSON.stringify(images.map(i=>({...i,b64:i.b64})))); }
+function saveStats() { localStorage.setItem('visiona_stats', JSON.stringify(stats)); }
+
+function updateCharCount(el) {
+  document.getElementById('charCount').textContent = el.value.length;
+}
+
+function addToPromptHistory(prompt) {
+  promptHistory = [prompt, ...promptHistory.filter(p=>p!==prompt)].slice(0, 8);
+  localStorage.setItem('visiona_prompts', JSON.stringify(promptHistory));
+  renderPromptHistory();
+}
+function renderPromptHistory() {
+  const list = document.getElementById('promptHistory');
+  const empty = document.getElementById('phEmpty');
+  if (!promptHistory.length) { if(empty) empty.style.display='block'; return; }
+  if(empty) empty.remove();
+  [...list.querySelectorAll('.ph-item')].forEach(e=>e.remove());
+  promptHistory.forEach(p => {
+    const el = document.createElement('div');
+    el.className = 'ph-item';
+    el.textContent = p;
+    el.title = p;
+    el.onclick = () => {
+      document.getElementById('promptInput').value = p;
+      updateCharCount(document.getElementById('promptInput'));
+    };
+    list.appendChild(el);
+  });
+}
+
+function toggleOverride() {
+  const t = document.getElementById('overrideToggle');
+  t.checked = !t.checked;
+  handleOverrideTgl(t);
+}
+function handleOverrideTgl(cb) {
+  document.getElementById('overrideBody').classList.toggle('open', cb.checked);
+  toast(cb.checked ? '⚠️ Override active — Draw Things settings will change' : '✓ Override off — Draw Things settings preserved', cb.checked ? 'warn' : 'success');
+}
+
+function syncSlider(el, valId) {
+  const min = +el.min, max = +el.max, val = +el.value;
+  const pct = ((val - min) / (max - min) * 100).toFixed(1);
+  el.style.setProperty('--pct', pct + '%');
+  document.getElementById(valId).textContent = el.value;
+}
+
+function getTimeAgo(dateStr) {
+  const diff = (Date.now() - new Date(dateStr)) / 1000;
+  if (diff < 60) return 'Just now';
+  if (diff < 3600) return Math.floor(diff/60) + 'm ago';
+  if (diff < 86400) return Math.floor(diff/3600) + 'h ago';
+  return Math.floor(diff/86400) + 'd ago';
+}
+
+function esc(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// TOAST
+function toast(msg, type='success') {
+  const wrap = document.getElementById('toast-wrap');
+  const t = document.createElement('div');
+  t.className = `toast ${type}`;
+  const icons = {success:'✦',error:'✕',warn:'⚠'};
+  t.innerHTML = `<span class="toast-icon">${icons[type]||'•'}</span>${msg}`;
+  wrap.appendChild(t);
+  setTimeout(() => { t.style.opacity='0'; t.style.transform='translateX(10px)'; t.style.transition='all 0.3s'; setTimeout(()=>t.remove(),300); }, 3500);
+}
+
+// KEYBOARD
+document.addEventListener('keydown', e => {
+  if ((e.metaKey||e.ctrlKey) && e.key==='Enter') generate();
+});
+
+// INITIAL RENDER
+renderGallery();
+updateImgCount();
+</script>
+</body>
+</html>
